@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FORGE · Prep + Iron Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{
+  --ink:#0F1318; --panel:#161D26; --panel2:#1C2530; --line:rgba(233,228,216,.08);
+  --text:#E9E4D8; --muted:#8A93A2; --amber:#F2A33C; --teal:#4FB3A6; --red:#E2604F;
+  --amber-dim:rgba(242,163,60,.12); --teal-dim:rgba(79,179,166,.12);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--ink);color:var(--text);font-family:'IBM Plex Sans',sans-serif;font-size:15px;line-height:1.5;min-height:100vh}
+.mono{font-family:'IBM Plex Mono',monospace}
+.disp{font-family:'Chakra Petch',sans-serif}
+a{color:var(--teal)}
+button{font-family:inherit;cursor:pointer}
+input,textarea,select{font-family:inherit;color:var(--text);background:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:14px;width:100%}
+input:focus,textarea:focus,select:focus,button:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+
+/* top bar */
+header{position:sticky;top:0;z-index:20;background:rgba(15,19,24,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;justify-content:space-between}
+.wordmark{font-family:'Chakra Petch',sans-serif;font-weight:700;font-size:18px;letter-spacing:.14em}
+.wordmark span{color:var(--amber)}
+.syncchip{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.dot.on{background:var(--teal)} .dot.local{background:var(--amber)}
+
+main{max-width:760px;margin:0 auto;padding:16px 14px 90px}
+
+/* tabs */
+nav{position:fixed;bottom:0;left:0;right:0;z-index:20;background:rgba(15,19,24,.96);backdrop-filter:blur(8px);border-top:1px solid var(--line);display:flex}
+nav button{flex:1;background:none;border:none;color:var(--muted);padding:11px 4px 13px;font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.08em;border-top:2px solid transparent}
+nav button.active{color:var(--text);border-top-color:var(--amber)}
+nav button.active.prep{border-top-color:var(--teal)}
+
+/* hero */
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+@media(max-width:520px){.hero{grid-template-columns:1fr}}
+.mission{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--panel);position:relative;overflow:hidden}
+.mission::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px}
+.mission.iron::before{background:var(--amber)}
+.mission.code::before{background:var(--teal)}
+.eyebrow{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.18em;color:var(--muted);margin-bottom:6px}
+.mission h2{font-family:'Chakra Petch',sans-serif;font-size:22px;font-weight:700;line-height:1.15}
+.mission .sub{color:var(--muted);font-size:13px;margin-top:4px}
+.mission .go{margin-top:12px;display:inline-block;background:none;border:1px solid var(--line);border-radius:6px;padding:6px 12px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:12px}
+.mission.iron .go:hover{border-color:var(--amber)} .mission.code .go:hover{border-color:var(--teal)}
+
+/* week strip */
+.strip{display:flex;gap:6px;margin-bottom:18px}
+.strip .day{flex:1;text-align:center;border:1px solid var(--line);border-radius:8px;padding:7px 2px;background:var(--panel)}
+.strip .day .dn{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)}
+.strip .day .dt{font-family:'Chakra Petch',sans-serif;font-size:11px;font-weight:600;margin-top:2px}
+.strip .day.today{border-color:var(--amber)}
+.strip .day.done{opacity:.55}
+.strip .day.done .dt::after{content:" ✓"}
+
+/* cards & sections */
+.card{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:14px;margin-bottom:12px}
+h3.sect{font-family:'Chakra Petch',sans-serif;font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:18px 0 8px}
+.phase-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;cursor:pointer}
+.phase-head h4{font-family:'Chakra Petch',sans-serif;font-size:16px;font-weight:700}
+.phase-head .wk{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--teal)}
+.bar{height:4px;border-radius:2px;background:var(--panel2);margin:10px 0 4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--teal);transition:width .3s}
+.bar.amber i{background:var(--amber)}
+.task{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line)}
+.task:first-of-type{border-top:none}
+.task input[type=checkbox]{width:17px;height:17px;margin-top:2px;accent-color:var(--teal);flex:none}
+.task label{font-size:14px;cursor:pointer}
+.task.done label{color:var(--muted);text-decoration:line-through}
+.hint{font-size:12px;color:var(--muted);margin-top:2px}
+
+/* workout */
+.typesel{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.typesel button{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:6px;padding:6px 12px;font-family:'IBM Plex Mono',monospace;font-size:12px}
+.typesel button.sel{border-color:var(--amber);color:var(--text);background:var(--amber-dim)}
+.ex{border-top:1px solid var(--line);padding:10px 0}
+.ex:first-child{border-top:none}
+.ex .nm{font-weight:600;font-size:14px}
+.ex .rx{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--amber);margin-left:6px}
+.sets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.setchip{display:flex;align-items:center;gap:3px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font-family:'IBM Plex Mono',monospace;font-size:12px}
+.setchip input{width:44px;background:none;border:none;padding:2px;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:12px}
+.setchip .x{color:var(--muted)}
+.addset{background:none;border:1px dashed var(--line);border-radius:6px;color:var(--muted);padding:3px 10px;font-size:12px;font-family:'IBM Plex Mono',monospace}
+.btn{background:var(--amber);color:#171207;border:none;border-radius:7px;padding:10px 18px;font-weight:600;font-size:14px;width:100%;margin-top:12px}
+.btn.teal{background:var(--teal);color:#0B1A18}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--text)}
+.note{width:100%;min-height:52px;margin-top:10px;resize:vertical}
+
+/* history */
+.histrow{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:13px}
+.histrow:first-child{border-top:none}
+.histrow .t{font-family:'Chakra Petch',sans-serif;font-weight:600}
+.histrow .d{font-family:'IBM Plex Mono',monospace;color:var(--muted);font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.stat{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:12px;text-align:center}
+.stat .v{font-family:'Chakra Petch',sans-serif;font-size:24px;font-weight:700}
+.stat .l{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.12em;color:var(--muted);margin-top:2px}
+.stat.amber .v{color:var(--amber)} .stat.teal .v{color:var(--teal)}
+
+/* auth / setup */
+.field{margin-bottom:10px}
+.field label{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);display:block;margin-bottom:4px;letter-spacing:.08em}
+.msg{font-size:13px;color:var(--amber);margin-top:8px}
+.banner{border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:8px;background:var(--panel);padding:10px 12px;font-size:13px;color:var(--muted);margin-bottom:14px}
+.hidden{display:none}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wordmark">FOR<span>GE</span></div>
+  <div class="syncchip"><span class="dot" id="syncdot"></span><span id="synctxt">local</span></div>
+</header>
+
+<main>
+  <div id="banner" class="banner hidden"></div>
+
+  <!-- TODAY -->
+  <section id="tab-today">
+    <div class="card" id="quotecard" style="border-left:3px solid var(--amber)">
+      <div id="qtext" style="font-family:'Chakra Petch',sans-serif;font-size:16px;font-weight:600;line-height:1.45"></div>
+      <div id="qwho" class="mono" style="font-size:11px;color:var(--muted);margin-top:6px;letter-spacing:.1em"></div>
+    </div>
+    <div class="hero">
+      <div class="mission iron">
+        <div class="eyebrow">IRON · TODAY</div>
+        <h2 id="m-iron-title">—</h2>
+        <div class="sub" id="m-iron-sub"></div>
+        <button class="go" onclick="showTab('train')">Log session →</button>
+      </div>
+      <div class="mission code">
+        <div class="eyebrow">CODE · THIS WEEK</div>
+        <h2 id="m-code-title">—</h2>
+        <div class="sub" id="m-code-sub"></div>
+        <button class="go" onclick="showTab('prep')">Open plan →</button>
+      </div>
+    </div>
+    <div class="strip" id="weekstrip"></div>
+    <div class="stats">
+      <div class="stat amber"><div class="v" id="st-sessions">0</div><div class="l">SESSIONS / 7D</div></div>
+      <div class="stat teal"><div class="v" id="st-tasks">0%</div><div class="l">PREP DONE</div></div>
+      <div class="stat"><div class="v" id="st-streak">0</div><div class="l">DAY STREAK</div></div>
+    </div>
+    <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <div>
+        <div class="eyebrow">DSA · THIS WEEK</div>
+        <div style="display:flex;align-items:baseline;gap:6px">
+          <span class="disp" id="dsacount" style="font-size:26px;font-weight:700;color:var(--teal)">0</span>
+          <span class="mono" style="font-size:12px;color:var(--muted)">/ 5 mediums</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="addset" style="padding:8px 16px;font-size:16px" aria-label="remove one solved problem" onclick="bumpDsa(-1)">−</button>
+        <button class="addset" style="padding:8px 16px;font-size:16px;border-color:var(--teal);color:var(--teal)" aria-label="add one solved problem" onclick="bumpDsa(1)">+1 solved</button>
+      </div>
+    </div>
+    <div class="card" id="today-note-card">
+      <div class="eyebrow">THIS WEEK AT A GLANCE</div>
+      <div id="weeknote" style="font-size:14px;line-height:1.6"></div>
+    </div>
+  </section>
+
+  <!-- PREP -->
+  <section id="tab-prep" class="hidden"></section>
+
+  <!-- TRAIN -->
+  <section id="tab-train" class="hidden">
+    <div class="typesel" id="typesel"></div>
+    <div class="card"><div id="exlist"></div>
+      <textarea class="note" id="wnotes" placeholder="Notes — energy, PRs, pain, sleep…"></textarea>
+      <button class="btn" onclick="saveWorkout()">Save session</button>
+    </div>
+  </section>
+
+  <!-- LOG -->
+  <section id="tab-log" class="hidden">
+    <div class="card">
+      <div class="eyebrow" style="margin-bottom:8px">WEEKLY REVIEW</div>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:8px">End of week: jot a quick reflection, then copy the review prompt and paste it to Claude — it packages everything you checked, trained, and noted this week for a quiz + retro.</p>
+      <textarea class="note" id="reflection" placeholder="What went well · what slipped · what felt hard…" onchange="saveReflection()"></textarea>
+      <button class="btn teal" id="exportbtn" onclick="copyWeekPrompt()">Copy review prompt for Claude</button>
+    </div>
+    <div class="card"><div class="eyebrow" style="margin-bottom:8px">SESSION HISTORY</div><div id="histlist"></div></div>
+  </section>
+
+  <!-- SYNC -->
+  <section id="tab-sync" class="hidden">
+    <div class="card" id="authcard">
+      <div class="eyebrow" style="margin-bottom:8px">MULTI-DEVICE SYNC</div>
+      <div id="auth-setup">
+        <p style="font-size:13px;color:var(--muted);margin-bottom:10px">Paste your Supabase project URL and anon key (see README). Without this, everything saves to this device only.</p>
+        <div class="field"><label>SUPABASE URL</label><input id="sb-url" placeholder="https://xxxx.supabase.co"></div>
+        <div class="field"><label>SUPABASE ANON KEY</label><input id="sb-key" placeholder="eyJ…"></div>
+        <button class="btn teal" onclick="saveConfig()">Connect</button>
+      </div>
+      <div id="auth-login" class="hidden">
+        <div class="field"><label>EMAIL</label><input id="au-email" type="email" autocomplete="email"></div>
+        <div class="field"><label>PASSWORD</label><input id="au-pass" type="password" autocomplete="current-password"></div>
+        <button class="btn teal" onclick="doSignIn()">Sign in</button>
+        <button class="btn ghost" onclick="doSignUp()">Create account</button>
+        <div class="msg" id="au-msg"></div>
+      </div>
+      <div id="auth-in" class="hidden">
+        <p style="font-size:14px">Signed in as <b id="au-who"></b>. Data syncs automatically.</p>
+        <button class="btn ghost" onclick="doSignOut()">Sign out</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button id="nav-today" class="active" onclick="showTab('today')">TODAY</button>
+  <button id="nav-prep" class="prep" onclick="showTab('prep')">PREP</button>
+  <button id="nav-train" onclick="showTab('train')">TRAIN</button>
+  <button id="nav-log" onclick="showTab('log')">LOG</button>
+  <button id="nav-sync" onclick="showTab('sync')">SYNC</button>
+</nav>
+
+<script>
+/* ================= SEEDED PROGRAM DATA ================= */
+
+const WORKOUTS = {
+  PUSH: [
+    ["Flat barbell / DB bench press","4 × 6–10"],
+    ["Overhead press","3 × 8–10"],
+    ["Incline DB press","3 × 8–12"],
+    ["Lateral raise","4 × 12–15"],
+    ["Cable fly","2 × 12–15"],
+    ["Rope pushdown","3 × 10–12"],
+    ["Overhead triceps extension","2 × 12–15"],
+  ],
+  PULL: [
+    ["Deadlift / rack pull","3 × 6–8"],
+    ["Lat pulldown / pull-ups","3 × 8–12"],
+    ["Seated cable row","3 × 10–12"],
+    ["Face pull","3 × 12–15"],
+    ["Barbell / DB curl","3 × 10–12"],
+    ["Hammer curl","2 × 12–15"],
+  ],
+  LEGS: [
+    ["Back squat","4 × 6–10"],
+    ["Romanian deadlift","3 × 8–12"],
+    ["Leg press","3 × 10–12"],
+    ["Leg curl","3 × 10–12"],
+    ["Standing calf raise","4 × 12–15"],
+    ["Hanging leg raise","3 × 10–15"],
+  ],
+  FOOTBALL: [["Match / game day","—"]],
+  REST: [["Walk 20–30 min, stretch hips + shoulders","optional"]],
+};
+
+/* weekly template: Sun..Sat. Sat = FOOTBALL by default; override to LEGS on no-football weeks */
+const WEEK_TEMPLATE = ["PULL","LEGS","REST","PUSH","PULL","REST","FOOTBALL"];
+
+const PLAN = [
+  {id:"p0", name:"Resume defense", wk:"WK 1 · parallel", desc:"Every metric on your resume is an interview question. Drill each until a second follow-up doesn't wobble you.", tasks:[
+    ["p0t1","5x vectorized: name the original bottleneck (loops? N+1?), before/after complexity, does it hold at 10k employees?",""],
+    ["p0t2","Payroll engine correctness: idempotent runs, partial failure mid-run, audit trail, no double-compute on retry","They'll probe correctness, not speed"],
+    ["p0t3","CDC: exact mechanism, out-of-order + late swipe events, delivery guarantees into payroll","'Databricks did it' is not an answer"],
+    ["p0t4","SDK crypto: which algorithms, key management + rotation, why that scheme","Crypto claims get probed hard"],
+    ["p0t5","Login 2s → sub-second: where the 2s actually went, invalidation strategy, behavior on Redis failure",""],
+    ["p0t6","Kafka vs ActiveMQ at CCAvenue: why two brokers — have the real answer",""],
+    ["p0t7","URL shortener: pick ONE latency number, know tool/concurrency/percentile — never quote what you can't reproduce",""],
+  ]},
+  {id:"p1", name:"Own your story", wk:"WK 1–2", desc:"Revise what you have already built. Depth on your own systems beats new material.", tasks:[
+    ["p1t1","Write the payroll-engine narrative: scale, Kafka topics, failure modes, what breaks at 10×","Practise saying it in 3 min"],
+    ["p1t2","Compliance engine 5× speedup — pin down exactly what made it 5× (query? batching? caching?)",""],
+    ["p1t3","CDC pipeline narrative: tooling, ordering, idempotency, schema evolution",""],
+    ["p1t4","PF/VPF trigger sync + materialized view work: why triggers, tradeoffs vs app-level sync",""],
+    ["p1t5","URL shortener cold walkthrough — defend the sub-2ms P99 benchmark methodology",""],
+    ["p1t6","Python: GIL, threading vs asyncio vs multiprocessing — when each wins",""],
+    ["p1t7","Python: generators, context managers, decorators, descriptors",""],
+    ["p1t8","Python: memory model, GC, __slots__, CPython object internals",""],
+    ["p1t9","PostgreSQL: MVCC + all 4 isolation levels with concrete anomaly examples","Zilo asked exactly this"],
+    ["p1t10","PostgreSQL: index types (B-tree, GIN, GiST, BRIN, partial, covering) + EXPLAIN ANALYZE reps",""],
+    ["p1t11","PostgreSQL: locking, VACUUM, PgBouncer, partitioning",""],
+    ["p1t12","Kafka: consumer groups, rebalancing, exactly-once, DLQs — tie each to your payroll pipeline",""],
+    ["p1t13","DSA starts NOW: 5 LeetCode mediums this week (arrays, strings, hashmaps) — every week until offers","MNCs gate on DSA regardless of prod work"],
+    ["p1t14","Write + rehearse the 'why leave ZingHR after 9 months' answer — scope story, never compensation","Comes up in every single interview"],
+    ["p1t15","Testing story: pytest patterns, how the payroll engine is (or should be) tested — unit vs integration vs contract",""],
+  ]},
+  {id:"p2", name:"LLD machine coding", wk:"WK 3–4", desc:"Timed, typed, tested. This is where Zilo caught you off guard.", tasks:[
+    ["p2t1","SOLID — one example of each from your own ZingHR/side-project code",""],
+    ["p2t2","Patterns in Python: strategy, factory, observer, builder — when and why",""],
+    ["p2t3","Machine coding: rate limiter (token bucket) with tests, 90 min timed",""],
+    ["p2t4","Machine coding: expense splitter — formalise SplitLeaf into interview shape",""],
+    ["p2t5","Machine coding: parking lot, 90 min timed",""],
+    ["p2t6","Machine coding: notification service with retry + backoff",""],
+    ["p2t7","DSA continues: 5 mediums/wk — move to two pointers, sliding window, stacks",""],
+    ["p2t8","DSA continues: trees, graphs, BFS/DFS",""],
+    ["p2t9","One recorded 45-min LLD mock (self or peer)",""],
+  ]},
+  {id:"p3", name:"HLD + articulation", wk:"WK 5–7", desc:"The Fynd gap. The skill is talking through a design, not knowing it.", tasks:[
+    ["p3t1","Adopt one delivery framework: requirements → estimates → API → data model → diagram → deep dive → tradeoffs",""],
+    ["p3t2","Recorded run: URL shortener at 100M req/day — watch it back, fix filler and dead ends",""],
+    ["p3t3","Recorded run: payroll run for 1M employees — make this your showcase answer","Home turf. Own it."],
+    ["p3t4","Recorded run: webhook / notification delivery system",""],
+    ["p3t5","Recorded run: distributed rate limiter",""],
+    ["p3t6","Recorded run: news feed or chat system",""],
+    ["p3t7","Study: caching, CDN, sharding, replication, consensus basics",""],
+    ["p3t8","Kafka deep dive: partitioning strategy, ordering, backpressure",""],
+    ["p3t8b","Observability: Prometheus/Grafana concepts + how you'd instrument the payroll engine — metrics, alerts, SLOs","'How do you know prod is healthy?' is a standard senior question"],
+    ["p3t9","2 live mock HLD interviews (peer / Pramp / paid)",""],
+  ]},
+  {id:"p4", name:"Apply + convert", wk:"WK 8–10", desc:"Volume with quality. Confidence comes from reps, not readiness.", tasks:[
+    ["p4t1","Final resume pass — metrics on every bullet",""],
+    ["p4t2","8 STAR stories written and rehearsed out loud",""],
+    ["p4t3","15+ warm referral outreaches: LinkedIn, alumni, Scaler network","Referrals bypass resume filters that may be unkind to a B.Sc. — be aggressive here"],
+    ["p4t3b","DSA continues: 5 mediums/wk maintenance + redo past mistakes",""],
+    ["p4t4","10 quality applications/week — product MNCs + funded startups",""],
+    ["p4t5","Salary research + a written negotiation script for 30 LPA+",""],
+    ["p4t6","1 mock interview every week until offers land",""],
+  ]},
+];
+
+/* ================= STATE ================= */
+
+let state = { tasks:{}, workouts:[], overrides:{}, reviews:{}, dsa:{}, cfg:{} };
+let sb = null, user = null, saveTimer = null;
+let curType = null, curSets = {};
+
+const todayISO = () => new Date().toISOString().slice(0,10);
+const $ = id => document.getElementById(id);
+
+function loadLocal(){ try{ const s = localStorage.getItem("forge_state"); if(s) state = Object.assign(state, JSON.parse(s)); }catch(e){} }
+function persist(){
+  try{ localStorage.setItem("forge_state", JSON.stringify(state)); }catch(e){}
+  if(sb && user){
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async ()=>{
+      const {tasks, workouts, overrides, reviews, dsa} = state;
+      await sb.from("app_state").upsert({user_id:user.id, data:{tasks,workouts,overrides,reviews,dsa}, updated_at:new Date().toISOString()});
+    }, 600);
+  }
+}
+
+/* ================= SUPABASE ================= */
+
+function getCfg(){ try{ return JSON.parse(localStorage.getItem("forge_cfg")||"{}"); }catch(e){ return {}; } }
+
+async function initSupabase(){
+  const cfg = getCfg();
+  if(!cfg.url || !cfg.key){ setSync("local"); $("auth-setup").classList.remove("hidden"); return; }
+  $("auth-setup").classList.add("hidden");
+  try{
+    sb = supabase.createClient(cfg.url, cfg.key);
+    const { data:{ session } } = await sb.auth.getSession();
+    if(session){ user = session.user; await afterSignIn(); }
+    else { $("auth-login").classList.remove("hidden"); setSync("offline"); }
+  }catch(e){ setSync("local"); showBanner("Could not reach Supabase — running in local mode."); }
+}
+
+async function afterSignIn(){
+  $("auth-login").classList.add("hidden");
+  $("auth-in").classList.remove("hidden");
+  $("au-who").textContent = user.email;
+  setSync("synced");
+  const { data } = await sb.from("app_state").select("data").eq("user_id", user.id).maybeSingle();
+  if(data && data.data){
+    state = Object.assign(state, data.data);
+    try{ localStorage.setItem("forge_state", JSON.stringify(state)); }catch(e){}
+  } else {
+    persist(); // push local state up on first sign-in
+  }
+  renderAll();
+}
+
+function saveConfig(){
+  const url = $("sb-url").value.trim(), key = $("sb-key").value.trim();
+  if(!url || !key) return;
+  localStorage.setItem("forge_cfg", JSON.stringify({url,key}));
+  initSupabase();
+}
+async function doSignIn(){
+  const { data, error } = await sb.auth.signInWithPassword({email:$("au-email").value.trim(), password:$("au-pass").value});
+  if(error){ $("au-msg").textContent = error.message; return; }
+  user = data.user; await afterSignIn();
+}
+async function doSignUp(){
+  const { data, error } = await sb.auth.signUp({email:$("au-email").value.trim(), password:$("au-pass").value});
+  if(error){ $("au-msg").textContent = error.message; return; }
+  if(data.session){ user = data.user; await afterSignIn(); }
+  else $("au-msg").textContent = "Account created — check your email to confirm, then sign in.";
+}
+async function doSignOut(){
+  await sb.auth.signOut(); user = null;
+  $("auth-in").classList.add("hidden"); $("auth-login").classList.remove("hidden");
+  setSync("offline");
+}
+
+function setSync(mode){
+  const d = $("syncdot"), t = $("synctxt");
+  d.className = "dot";
+  if(mode==="synced"){ d.classList.add("on"); t.textContent = "synced"; }
+  else if(mode==="offline"){ t.textContent = "not signed in"; }
+  else { d.classList.add("local"); t.textContent = "local only"; }
+}
+function showBanner(msg){ const b=$("banner"); b.textContent=msg; b.classList.remove("hidden"); }
+
+/* ================= LOGIC ================= */
+
+function plannedType(dateISO){
+  if(state.overrides[dateISO]) return state.overrides[dateISO];
+  return WEEK_TEMPLATE[new Date(dateISO+"T12:00:00").getDay()];
+}
+function loggedOn(dateISO){ return state.workouts.find(w=>w.date===dateISO); }
+
+function taskStats(){
+  const total = PLAN.reduce((n,p)=>n+p.tasks.length,0);
+  const done = PLAN.reduce((n,p)=>n+p.tasks.filter(t=>state.tasks[t[0]]).length,0);
+  return {total, done, pct: total? Math.round(done/total*100):0};
+}
+function currentPhase(){
+  for(const p of PLAN){ if(p.tasks.some(t=>!state.tasks[t[0]])) return p; }
+  return PLAN[PLAN.length-1];
+}
+function streak(){
+  let s=0; const d=new Date();
+  for(let i=0;i<120;i++){
+    const iso = d.toISOString().slice(0,10);
+    const active = loggedOn(iso) || Object.values(state.tasks).some(t=>t && t.at===iso);
+    if(active) s++;
+    else if(i>0) break; /* today can still be pending */
+    d.setDate(d.getDate()-1);
+  }
+  return s;
+}
+
+/* ================= RENDER ================= */
+
+function renderToday(){
+  const t = todayISO();
+  const type = plannedType(t);
+  $("m-iron-title").textContent = type;
+  $("m-iron-sub").textContent = loggedOn(t) ? "Logged ✓" :
+    (type==="REST" ? "Recovery day — walk + stretch" : WORKOUTS[type].length + " movements · hypertrophy focus");
+  const ph = currentPhase(), ts = taskStats();
+  $("m-code-title").textContent = ph.name.toUpperCase();
+  $("m-code-sub").textContent = ph.wk + " · " + ph.tasks.filter(x=>!state.tasks[x[0]]).length + " tasks open";
+
+  /* week strip: this week Sun..Sat */
+  const start = new Date(); start.setDate(start.getDate() - start.getDay());
+  const days = ["SUN","MON","TUE","WED","THU","FRI","SAT"];
+  let html = "";
+  for(let i=0;i<7;i++){
+    const d = new Date(start); d.setDate(start.getDate()+i);
+    const iso = d.toISOString().slice(0,10);
+    const cls = ["day", iso===t?"today":"", loggedOn(iso)?"done":""].join(" ");
+    html += `<div class="${cls}" role="button" tabindex="0" onclick="cycleOverride('${iso}')" onkeydown="if(event.key==='Enter')cycleOverride('${iso}')">
+      <div class="dn">${days[i]}</div><div class="dt">${plannedType(iso).slice(0,4)}</div></div>`;
+  }
+  $("weekstrip").innerHTML = html;
+
+  /* stats */
+  const week = state.workouts.filter(w=>{
+    const diff = (new Date(t) - new Date(w.date)) / 86400000;
+    return diff>=0 && diff<7 && w.type!=="REST";
+  }).length;
+  $("st-sessions").textContent = week;
+  $("st-tasks").textContent = ts.pct + "%";
+  $("st-streak").textContent = streak();
+
+  /* DSA counter */
+  $("dsacount").textContent = state.dsa[weekKey()] || 0;
+
+  /* week at a glance: computed summary */
+  const wkStart = weekKey();
+  let planned = [], logged = 0;
+  for(let i=0;i<7;i++){
+    const d = new Date(wkStart+"T12:00:00"); d.setDate(d.getDate()+i);
+    const iso = d.toISOString().slice(0,10);
+    const ty = plannedType(iso);
+    if(ty!=="REST") planned.push(ty);
+    if(loggedOn(iso)) logged++;
+  }
+  const dsaN = state.dsa[wkStart] || 0;
+  const openN = ph.tasks.filter(x=>!state.tasks[x[0]]).length;
+  $("weeknote").innerHTML =
+    `<b style="color:var(--amber)">Train:</b> ${planned.length} sessions planned (${planned.join(" · ")}) — ${logged} logged so far.<br>` +
+    `<b style="color:var(--teal)">Prep:</b> phase "${ph.name}" ${ph.wk} — ${openN} task${openN===1?"":"s"} open.<br>` +
+    `<b style="color:var(--teal)">DSA:</b> ${dsaN}/5 mediums${dsaN>=5?" ✓":""}.` +
+    `<span style="color:var(--muted)"> Tap any day in the strip to change its session.</span>`;
+}
+
+function bumpDsa(n){
+  const k = weekKey();
+  state.dsa[k] = Math.max(0, (state.dsa[k]||0) + n);
+  persist(); renderToday();
+}
+
+function cycleOverride(iso){
+  const order = ["PUSH","PULL","LEGS","REST","FOOTBALL"];
+  const cur = plannedType(iso);
+  state.overrides[iso] = order[(order.indexOf(cur)+1) % order.length];
+  persist(); renderToday();
+  if(iso===todayISO()) renderTrain();
+}
+
+function renderPrep(){
+  const el = $("tab-prep");
+  let html = `<h3 class="sect">14 → 30 LPA · 10-week program</h3>`;
+  for(const p of PLAN){
+    const done = p.tasks.filter(t=>state.tasks[t[0]]).length;
+    const pct = Math.round(done/p.tasks.length*100);
+    html += `<div class="card">
+      <div class="phase-head" onclick="togglePhase('${p.id}')">
+        <h4>${p.name}</h4><span class="wk">${p.wk} · ${done}/${p.tasks.length}</span>
+      </div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="hint">${p.desc}</div>
+      <div id="body-${p.id}" class="${p===currentPhase()?"":"hidden"}" style="margin-top:6px">`;
+    for(const t of p.tasks){
+      const d = !!state.tasks[t[0]];
+      html += `<div class="task ${d?"done":""}">
+        <input type="checkbox" id="cb-${t[0]}" ${d?"checked":""} onchange="toggleTask('${t[0]}')">
+        <div><label for="cb-${t[0]}">${t[1]}</label>${t[2]?`<div class="hint">${t[2]}</div>`:""}</div>
+      </div>`;
+    }
+    html += `</div></div>`;
+  }
+  el.innerHTML = html;
+}
+function togglePhase(id){ $("body-"+id).classList.toggle("hidden"); }
+function toggleTask(id){
+  if(state.tasks[id]) delete state.tasks[id];
+  else state.tasks[id] = {at: todayISO()};
+  persist(); renderPrep(); renderToday();
+}
+
+function renderTrain(){
+  const t = todayISO();
+  if(!curType) curType = plannedType(t);
+  const existing = loggedOn(t);
+  if(existing && existing.type===curType && !Object.keys(curSets).length){
+    curSets = JSON.parse(JSON.stringify(existing.sets||{}));
+    $("wnotes").value = existing.notes||"";
+  }
+  let sel = "";
+  for(const k of ["PUSH","PULL","LEGS","FOOTBALL","REST"]){
+    sel += `<button class="${k===curType?"sel":""}" onclick="pickType('${k}')">${k}</button>`;
+  }
+  $("typesel").innerHTML = sel;
+
+  let html = "";
+  WORKOUTS[curType].forEach((ex,i)=>{
+    const sets = curSets[ex[0]] || [];
+    html += `<div class="ex"><span class="nm">${ex[0]}</span><span class="rx">${ex[1]}</span><div class="sets">`;
+    sets.forEach((s,j)=>{
+      html += `<span class="setchip">
+        <input inputmode="decimal" value="${s.w}" aria-label="weight kg" onchange="setVal('${ex[0]}',${j},'w',this.value)"><span class="x">kg ×</span>
+        <input inputmode="numeric" value="${s.r}" aria-label="reps" onchange="setVal('${ex[0]}',${j},'r',this.value)">
+      </span>`;
+    });
+    html += `<button class="addset" onclick="addSet('${ex[0]}')">+ set</button></div></div>`;
+  });
+  $("exlist").innerHTML = html;
+}
+function pickType(k){ curType = k; curSets = {}; renderTrain(); }
+function addSet(name){
+  curSets[name] = curSets[name] || [];
+  const prev = curSets[name][curSets[name].length-1];
+  curSets[name].push({w: prev?prev.w:"", r: prev?prev.r:""});
+  renderTrain();
+}
+function setVal(name,i,k,v){ if(curSets[name] && curSets[name][i]) curSets[name][i][k]=v; }
+function saveWorkout(){
+  const t = todayISO();
+  state.workouts = state.workouts.filter(w=>w.date!==t);
+  state.workouts.push({date:t, type:curType, sets:curSets, notes:$("wnotes").value});
+  state.workouts.sort((a,b)=>b.date.localeCompare(a.date));
+  persist(); renderToday(); renderLog();
+  showTab("today");
+}
+
+function renderLog(){
+  $("reflection").value = state.reviews[weekKey()] || "";
+  const el = $("histlist");
+  if(!state.workouts.length){ el.innerHTML = `<div class="hint">Nothing logged yet. First session writes the first line.</div>`; return; }
+  el.innerHTML = state.workouts.slice(0,60).map(w=>{
+    const vol = Object.values(w.sets||{}).flat().reduce((n,s)=>n + (parseFloat(s.w)||0)*(parseInt(s.r)||0), 0);
+    return `<div class="histrow"><span class="t">${w.type}</span><span>${vol? Math.round(vol)+" kg vol":""}</span><span class="d">${w.date}</span></div>`;
+  }).join("");
+}
+
+/* ================= WEEKLY REVIEW EXPORT ================= */
+
+function weekKey(){
+  const d = new Date(); d.setDate(d.getDate() - d.getDay());
+  return d.toISOString().slice(0,10); /* Sunday of current week */
+}
+function saveReflection(){
+  state.reviews[weekKey()] = $("reflection").value;
+  persist();
+}
+function buildWeekPrompt(){
+  const start = weekKey(), end = todayISO();
+  const inWeek = iso => iso >= start && iso <= end;
+
+  const taskIndex = {};
+  for(const p of PLAN) for(const t of p.tasks) taskIndex[t[0]] = {phase:p.name, text:t[1]};
+
+  const done = Object.entries(state.tasks)
+    .filter(([id,v]) => v && inWeek(v.at) && taskIndex[id])
+    .map(([id,v]) => `- [${taskIndex[id].phase}] ${taskIndex[id].text}`);
+
+  const ph = currentPhase();
+  const open = ph.tasks.filter(t=>!state.tasks[t[0]]).map(t=>`- ${t[1]}`);
+
+  const sessions = state.workouts.filter(w=>inWeek(w.date)).map(w=>{
+    const vol = Object.values(w.sets||{}).flat().reduce((n,s)=>n+(parseFloat(s.w)||0)*(parseInt(s.r)||0),0);
+    return `- ${w.date} ${w.type}${vol?` (~${Math.round(vol)} kg volume)`:""}${w.notes?` — "${w.notes}"`:""}`;
+  });
+
+  const reflection = (state.reviews[weekKey()]||"").trim();
+
+  const dsaHist = Object.keys(state.dsa).sort().slice(-8)
+    .map(k => `- week of ${k}: ${state.dsa[k]}/5${state.dsa[k]<5?" ⚠":""}`);
+
+  return `Weekly review — week of ${start} to ${end}.
+
+I'm preparing for senior backend interviews (Python/FastAPI/Kafka/PostgreSQL, targeting 30 LPA+) using a phased plan, alongside PPL training.
+
+## Prep tasks I completed this week
+${done.length? done.join("\n") : "- (none checked this week)"}
+
+## Still open in current phase (${ph.name})
+${open.length? open.join("\n") : "- phase complete"}
+
+## DSA (target: 5 LeetCode mediums/week)
+${dsaHist.length? dsaHist.join("\n") : "- no problems logged yet"}
+
+## Training sessions
+${sessions.length? sessions.join("\n") : "- (none logged)"}
+
+## My reflection
+${reflection || "(not written)"}
+
+Please do this, in order:
+1. QUIZ ME on the prep topics I completed — 6-8 interview-style questions, one at a time, waiting for my answer before the next. Ask hard follow-ups like a real interviewer would. Focus on where my answers wobble.
+2. After the quiz, score me honestly and tell me what to re-study.
+3. Then review my week overall — prep pace vs the plan, DSA count vs the 5/week target (call out any slip directly), training consistency — and give me next week's top 3 priorities.`;
+}
+async function copyWeekPrompt(){
+  const txt = buildWeekPrompt();
+  const btn = $("exportbtn");
+  try{
+    await navigator.clipboard.writeText(txt);
+    btn.textContent = "Copied — paste it to Claude";
+  }catch(e){
+    const ta = document.createElement("textarea");
+    ta.value = txt; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); ta.remove();
+    btn.textContent = "Copied — paste it to Claude";
+  }
+  setTimeout(()=>{ btn.textContent = "Copy review prompt for Claude"; }, 2500);
+}
+
+/* ================= DAILY QUOTES ================= */
+
+const QUOTES = [
+  ["You have power over your mind — not outside events. Realize this, and you will find strength.","MARCUS AURELIUS"],
+  ["Waste no more time arguing about what a good man should be. Be one.","MARCUS AURELIUS"],
+  ["The impediment to action advances action. What stands in the way becomes the way.","MARCUS AURELIUS"],
+  ["Confine yourself to the present.","MARCUS AURELIUS"],
+  ["It is not that we have a short time to live, but that we waste a lot of it.","SENECA"],
+  ["Luck is what happens when preparation meets opportunity.","SENECA"],
+  ["Difficulties strengthen the mind, as labor does the body.","SENECA"],
+  ["We suffer more often in imagination than in reality.","SENECA"],
+  ["No man is free who is not master of himself.","EPICTETUS"],
+  ["First say to yourself what you would be; and then do what you have to do.","EPICTETUS"],
+  ["It's not what happens to you, but how you react to it that matters.","EPICTETUS"],
+  ["Progress is not achieved by luck or accident, but by working on yourself daily.","EPICTETUS"],
+  ["The interviewer only sees the answer. The answer only exists because of today.","FORGE"],
+  ["The skipped session never shows up on the mirror. The done ones all do.","FORGE"],
+  ["You don't need confidence to apply. You need applications to build confidence.","FORGE"],
+  ["Articulation is a muscle. It grows the same way — reps, out loud, under load.","FORGE"],
+  ["58 kg today is just the starting weight on the bar.","FORGE"],
+  ["14 to 30 is not a leap. It's ten weeks of checkboxes.","FORGE"],
+  ["Nobody at the MNC knows your college. They'll know your payroll engine.","FORGE"],
+  ["The plan works if you show up. Today counts as showing up.","FORGE"],
+  ["A wobbly answer today is cheap. The same wobble in the real round is expensive.","FORGE"],
+  ["Rest days are part of the program, not a break from it.","FORGE"],
+  ["Every metric on your resume is a question. Every checkbox is an answer.","FORGE"],
+  ["You built systems that pay thousands of people. Act like it in the room.","FORGE"],
+];
+
+function renderQuote(){
+  const d = new Date();
+  const dayNum = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  const q = QUOTES[dayNum % QUOTES.length];
+  $("qtext").textContent = "\u201C" + q[0] + "\u201D";
+  $("qwho").textContent = "— " + q[1];
+}
+
+function renderAll(){ renderQuote(); renderToday(); renderPrep(); renderTrain(); renderLog(); }
+
+
+function showTab(name){
+  for(const t of ["today","prep","train","log","sync"]){
+    $("tab-"+t).classList.toggle("hidden", t!==name);
+    $("nav-"+t).classList.toggle("active", t===name);
+  }
+  if(name==="train") renderTrain();
+}
+
+/* ================= BOOT ================= */
+loadLocal();
+renderAll();
+initSupabase();
+</script>
+</body>
+</html>
