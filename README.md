@@ -1,31 +1,32 @@
 # FORGE — Prep + Iron Tracker
 
-One page, two programs: the 10-week interview prep plan (14 → 30 LPA) and the PPL training rotation. Works instantly on any device from the browser; add Supabase for cross-device sync.
+One page, two programs: the 10-week interview prep plan (14 → 30 LPA) with a DSA problem bank, and a self-optimising PPL training rotation. Runs on GitHub Pages; syncs across devices via Supabase.
 
-## Deploy in ~10 minutes (your usual flow)
+## Deploy in ~10 minutes
 
-**1. GitHub Pages**
-1. Create a repo (e.g. `forge`), push `index.html`.
-2. Settings → Pages → Deploy from branch → `main` / root.
-3. Open `https://<username>.github.io/forge/`. It already works in local-only mode (localStorage).
-
-**2. Supabase (for multi-device sync)**
-1. Create a new Supabase project (free tier is fine).
-2. SQL Editor → paste and run `schema.sql`.
-3. Authentication → Providers → make sure **Email** is enabled.
-   - Optional: turn off "Confirm email" under Auth settings if you want instant sign-in.
+**1. Supabase (backend)**
+1. Create a Supabase project (free tier).
+2. SQL Editor → run `schema.sql`.
+3. Authentication → Providers → enable **Email** (optionally disable "Confirm email" for instant sign-in).
 4. Project Settings → API → copy the **Project URL** and **anon public** key.
-5. Open the site → SYNC tab → paste both → Connect → create an account.
 
-Sign in with the same email on your phone and laptop; state syncs on every change (debounced, last-write-wins).
+**2. Configure + deploy**
+1. Open `index.html`, find the `BACKEND CONFIG` block at the top of the `<script>` and paste your URL + key into `SUPABASE_URL` / `SUPABASE_KEY`. (The anon key is safe to ship — RLS locks every row to its owner.)
+2. Push to a GitHub repo → Settings → Pages → deploy from `main` / root.
+3. Open the site — a sign-in prompt appears once per device. Same account everywhere = synced state. The header chip shows sync status; tap it to sign in/out.
 
-## How it works
+Without the config filled in, the app still works in local-only mode (localStorage).
 
-- All app state is one JSON blob per user in `app_state` (tasks, workout logs, day overrides). RLS restricts every row to its owner — the anon key is safe to ship in the HTML.
-- localStorage is the always-on fallback; on first sign-in, local state is pushed up.
-- Tap any day in the week strip to cycle its session type (PUSH → PULL → LEGS → REST → FOOTBALL) — for rain-moved football, deload days, etc.
+## Training rules (the rotation engine)
 
-## The seeded programs
+- Strict **PUSH → PULL → LEGS** order; football doesn't advance the cycle.
+- Minimum **4** training days/week (football counts), never more than **3** in a row.
+- No heavy legs the day right after football.
+- Tap any day in the week strip to change it — every later day in the week re-plans itself around your change. Logged sessions and FOOTBALL fixtures are never rewritten.
+- Tune the rules in the `TRAINING RULES` constants (`MIN_SESSIONS`, `MAX_CONSEC`).
 
-- **Prep**: 4 phases / 10 weeks — Own your story → LLD machine coding → HLD + articulation → Apply + convert.
-- **Training**: PPL weekly template — Sun PULL · Mon LEGS · Tue REST · Wed PUSH · Thu PULL · Fri REST · Sat FOOTBALL (override Saturday when football is off).
+## The programs
+
+- **Prep**: 5 phases / 10 weeks — Resume defense → Own your story → LLD machine coding → HLD + articulation → Apply + convert.
+- **DSA bank**: ~46 curated LeetCode problems in 10 topics, ordered. Ticking a problem auto-counts toward the 5/week target.
+- **Weekly review**: LOG tab → write a reflection → "Copy review prompt for Claude" packages the whole week (tasks, problems, sessions, reflection) for a quiz + retro.

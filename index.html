@@ -111,6 +111,10 @@ h3.sect{font-family:'Chakra Petch',sans-serif;font-size:14px;letter-spacing:.1em
 .field label{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);display:block;margin-bottom:4px;letter-spacing:.08em}
 .msg{font-size:13px;color:var(--amber);margin-top:8px}
 .banner{border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:8px;background:var(--panel);padding:10px 12px;font-size:13px;color:var(--muted);margin-bottom:14px}
+.overlay{position:fixed;inset:0;background:rgba(15,19,24,.85);backdrop-filter:blur(4px);z-index:40;display:flex;align-items:center;justify-content:center;padding:20px}
+.overlay .card{width:100%;max-width:380px;margin-bottom:0}
+.overlay.hidden{display:none}
+.syncchip{background:none;border:none;padding:4px}
 .hidden{display:none}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
@@ -119,7 +123,7 @@ h3.sect{font-family:'Chakra Petch',sans-serif;font-size:14px;letter-spacing:.1em
 
 <header>
   <div class="wordmark">FOR<span>GE</span></div>
-  <div class="syncchip"><span class="dot" id="syncdot"></span><span id="synctxt">local</span></div>
+  <button class="syncchip" onclick="toggleAuth(true)" aria-label="account and sync"><span class="dot" id="syncdot"></span><span id="synctxt">local</span></button>
 </header>
 
 <main>
@@ -193,15 +197,12 @@ h3.sect{font-family:'Chakra Petch',sans-serif;font-size:14px;letter-spacing:.1em
     <div class="card"><div class="eyebrow" style="margin-bottom:8px">SESSION HISTORY</div><div id="histlist"></div></div>
   </section>
 
-  <!-- SYNC -->
-  <section id="tab-sync" class="hidden">
-    <div class="card" id="authcard">
-      <div class="eyebrow" style="margin-bottom:8px">MULTI-DEVICE SYNC</div>
-      <div id="auth-setup">
-        <p style="font-size:13px;color:var(--muted);margin-bottom:10px">Paste your Supabase project URL and anon key (see README). Without this, everything saves to this device only.</p>
-        <div class="field"><label>SUPABASE URL</label><input id="sb-url" placeholder="https://xxxx.supabase.co"></div>
-        <div class="field"><label>SUPABASE ANON KEY</label><input id="sb-key" placeholder="eyJ…"></div>
-        <button class="btn teal" onclick="saveConfig()">Connect</button>
+  <!-- SIGN-IN OVERLAY (opens from the header chip) -->
+  <div id="authoverlay" class="overlay hidden">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <div class="eyebrow">ACCOUNT · SYNC</div>
+        <button class="addset" onclick="toggleAuth(false)" aria-label="close">✕</button>
       </div>
       <div id="auth-login" class="hidden">
         <div class="field"><label>EMAIL</label><input id="au-email" type="email" autocomplete="email"></div>
@@ -215,7 +216,7 @@ h3.sect{font-family:'Chakra Petch',sans-serif;font-size:14px;letter-spacing:.1em
         <button class="btn ghost" onclick="doSignOut()">Sign out</button>
       </div>
     </div>
-  </section>
+  </div>
 </main>
 
 <nav>
@@ -223,10 +224,20 @@ h3.sect{font-family:'Chakra Petch',sans-serif;font-size:14px;letter-spacing:.1em
   <button id="nav-prep" class="prep" onclick="showTab('prep')">PREP</button>
   <button id="nav-train" onclick="showTab('train')">TRAIN</button>
   <button id="nav-log" onclick="showTab('log')">LOG</button>
-  <button id="nav-sync" onclick="showTab('sync')">SYNC</button>
 </nav>
 
 <script>
+/* ================= BACKEND CONFIG =================
+   Paste your Supabase details once and redeploy.
+   The anon key is safe to ship — RLS locks every row to its owner. */
+const SUPABASE_URL = "https://iecanriycigqintohgur.supabase.co";   // e.g. "https://xxxx.supabase.co"
+const SUPABASE_KEY = "sb_publishable_mZofPcSCYWaiZKwRdOLaIQ_AQ0FdInM";   // anon public key
+
+/* ================= TRAINING RULES ================= */
+const CYCLE = ["PUSH","PULL","LEGS"];  // strict order, always
+const MIN_SESSIONS = 4;                 // minimum training days per week (football counts)
+const MAX_CONSEC = 3;                   // never more than 3 training days in a row
+
 /* ================= SEEDED PROGRAM DATA ================= */
 
 const WORKOUTS = {
@@ -323,6 +334,20 @@ const PLAN = [
   ]},
 ];
 
+/* DSA problem bank — ordered; work top to bottom. Ticking one = +1 to this week's count. */
+const DSA = [
+  ["Arrays & Hashing", ["Two Sum","Group Anagrams","Top K Frequent Elements","Product of Array Except Self","Longest Consecutive Sequence"]],
+  ["Two Pointers", ["Valid Palindrome","3Sum","Container With Most Water","Trapping Rain Water"]],
+  ["Sliding Window", ["Best Time to Buy and Sell Stock","Longest Substring Without Repeating Characters","Longest Repeating Character Replacement","Minimum Window Substring"]],
+  ["Stack", ["Valid Parentheses","Min Stack","Daily Temperatures","Largest Rectangle in Histogram"]],
+  ["Binary Search", ["Binary Search","Search in Rotated Sorted Array","Koko Eating Bananas","Find Minimum in Rotated Sorted Array"]],
+  ["Linked List", ["Reverse Linked List","Merge Two Sorted Lists","Linked List Cycle","Reorder List","LRU Cache"]],
+  ["Trees", ["Invert Binary Tree","Maximum Depth of Binary Tree","Binary Tree Level Order Traversal","Validate Binary Search Tree","Kth Smallest Element in a BST","Lowest Common Ancestor of a BST"]],
+  ["Heap / Priority Queue", ["Kth Largest Element in an Array","K Closest Points to Origin","Task Scheduler"]],
+  ["Graphs", ["Number of Islands","Clone Graph","Rotting Oranges","Course Schedule","Pacific Atlantic Water Flow"]],
+  ["Dynamic Programming", ["Climbing Stairs","House Robber","Coin Change","Longest Increasing Subsequence","Word Break","Unique Paths"]],
+];
+
 /* ================= STATE ================= */
 
 let state = { tasks:{}, workouts:[], overrides:{}, reviews:{}, dsa:{}, cfg:{} };
@@ -346,23 +371,25 @@ function persist(){
 
 /* ================= SUPABASE ================= */
 
-function getCfg(){ try{ return JSON.parse(localStorage.getItem("forge_cfg")||"{}"); }catch(e){ return {}; } }
+function toggleAuth(open){
+  if(open && !sb){ showBanner("No backend configured yet — data stays on this device. Add your Supabase URL + key in index.html (see README)."); return; }
+  $("authoverlay").classList.toggle("hidden", !open);
+}
 
 async function initSupabase(){
-  const cfg = getCfg();
-  if(!cfg.url || !cfg.key){ setSync("local"); $("auth-setup").classList.remove("hidden"); return; }
-  $("auth-setup").classList.add("hidden");
+  if(!SUPABASE_URL || !SUPABASE_KEY){ setSync("local"); return; }
   try{
-    sb = supabase.createClient(cfg.url, cfg.key);
+    sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     const { data:{ session } } = await sb.auth.getSession();
     if(session){ user = session.user; await afterSignIn(); }
-    else { $("auth-login").classList.remove("hidden"); setSync("offline"); }
+    else { $("auth-login").classList.remove("hidden"); setSync("offline"); toggleAuth(true); }
   }catch(e){ setSync("local"); showBanner("Could not reach Supabase — running in local mode."); }
 }
 
 async function afterSignIn(){
   $("auth-login").classList.add("hidden");
   $("auth-in").classList.remove("hidden");
+  $("authoverlay").classList.add("hidden");
   $("au-who").textContent = user.email;
   setSync("synced");
   const { data } = await sb.from("app_state").select("data").eq("user_id", user.id).maybeSingle();
@@ -375,12 +402,6 @@ async function afterSignIn(){
   renderAll();
 }
 
-function saveConfig(){
-  const url = $("sb-url").value.trim(), key = $("sb-key").value.trim();
-  if(!url || !key) return;
-  localStorage.setItem("forge_cfg", JSON.stringify({url,key}));
-  initSupabase();
-}
 async function doSignIn(){
   const { data, error } = await sb.auth.signInWithPassword({email:$("au-email").value.trim(), password:$("au-pass").value});
   if(error){ $("au-msg").textContent = error.message; return; }
@@ -489,7 +510,7 @@ function renderToday(){
     `<b style="color:var(--amber)">Train:</b> ${planned.length} sessions planned (${planned.join(" · ")}) — ${logged} logged so far.<br>` +
     `<b style="color:var(--teal)">Prep:</b> phase "${ph.name}" ${ph.wk} — ${openN} task${openN===1?"":"s"} open.<br>` +
     `<b style="color:var(--teal)">DSA:</b> ${dsaN}/5 mediums${dsaN>=5?" ✓":""}.` +
-    `<span style="color:var(--muted)"> Tap any day in the strip to change its session.</span>`;
+    `<span style="color:var(--muted)"> Tap any day to change it — the rest of the week re-plans itself (PPL order kept, min ${MIN_SESSIONS} sessions, max ${MAX_CONSEC} in a row).</span>`;
 }
 
 function bumpDsa(n){
@@ -498,12 +519,70 @@ function bumpDsa(n){
   persist(); renderToday();
 }
 
+function addDays(iso,n){ const d=new Date(iso+"T12:00:00"); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); }
+function effType(iso){ const w=loggedOn(iso); return w ? w.type : plannedType(iso); }
+function nextInCycle(t){ const i=CYCLE.indexOf(t); return i<0 ? "PUSH" : CYCLE[(i+1)%3]; }
+
 function cycleOverride(iso){
   const order = ["PUSH","PULL","LEGS","REST","FOOTBALL"];
   const cur = plannedType(iso);
   state.overrides[iso] = order[(order.indexOf(cur)+1) % order.length];
+  replanAfter(iso);
   persist(); renderToday();
-  if(iso===todayISO()) renderTrain();
+  if(iso===todayISO()){ curType=null; curSets={}; renderTrain(); }
+}
+
+/* When one day changes, re-optimise the rest of the week:
+   - strict PUSH → PULL → LEGS order (football doesn't advance the cycle)
+   - at least MIN_SESSIONS training days/week (football counts)
+   - never more than MAX_CONSEC training days in a row
+   - no heavy LEGS the day right after football
+   - logged days and FOOTBALL fixtures are never rewritten */
+function replanAfter(changedIso){
+  const wkStart = weekKey(), t = todayISO();
+  const days = []; for(let i=0;i<7;i++) days.push(addDays(wkStart,i));
+
+  let have = 0;
+  for(const d of days){
+    if(d <= changedIso || d < t || loggedOn(d)){
+      if(effType(d) !== "REST") have++;
+    }
+  }
+
+  let anchor = null, cursor = changedIso;
+  for(let i=0;i<10 && !anchor;i++){
+    const ty = effType(cursor);
+    if(CYCLE.includes(ty)) anchor = ty;
+    cursor = addDays(cursor,-1);
+  }
+  if(!anchor) anchor = "LEGS"; /* so the cycle restarts at PUSH */
+
+  let consec = 0; cursor = changedIso;
+  while(consec < 10 && effType(cursor) !== "REST"){ consec++; cursor = addDays(cursor,-1); }
+
+  let prevType = effType(changedIso);
+  const future = days.filter(d => d > changedIso && d >= t && !loggedOn(d));
+  let remaining = future.length;
+
+  for(const d of future){
+    const needed = Math.max(0, MIN_SESSIONS - have);
+    let ty;
+    if(plannedType(d) === "FOOTBALL"){ ty = "FOOTBALL"; }
+    else if(consec >= MAX_CONSEC){ ty = "REST"; }
+    else if(needed >= remaining){ ty = nextInCycle(anchor); }
+    else if(needed <= 0){ ty = "REST"; }
+    else if(consec >= 2 && remaining - 1 >= needed){ ty = "REST"; }
+    else { ty = nextInCycle(anchor); }
+
+    if(ty === "LEGS" && prevType === "FOOTBALL"){ ty = nextInCycle(ty); }
+
+    state.overrides[d] = ty;
+    if(ty !== "REST") have++;
+    if(CYCLE.includes(ty)) anchor = ty;
+    consec = (ty === "REST") ? 0 : consec + 1;
+    prevType = ty;
+    remaining--;
+  }
 }
 
 function renderPrep(){
@@ -528,7 +607,40 @@ function renderPrep(){
     }
     html += `</div></div>`;
   }
+  html += `<h3 class="sect">DSA problem bank</h3>
+  <div class="hint" style="margin:-2px 0 8px">Ordered easiest-pattern-first — work top to bottom, all on LeetCode. Ticking a problem adds +1 to this week's count automatically.</div>`;
+  DSA.forEach((topic,i)=>{
+    const probs = topic[1];
+    const done = probs.filter((_,j)=>state.tasks["d"+i+"-"+j]).length;
+    const pct = Math.round(done/probs.length*100);
+    html += `<div class="card">
+      <div class="phase-head" onclick="togglePhase('dsa${i}')">
+        <h4>${topic[0]}</h4><span class="wk">${done}/${probs.length}</span>
+      </div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div id="body-dsa${i}" class="hidden" style="margin-top:6px">`;
+    probs.forEach((p,j)=>{
+      const id = "d"+i+"-"+j, d = !!state.tasks[id];
+      html += `<div class="task ${d?"done":""}">
+        <input type="checkbox" id="cb-${id}" ${d?"checked":""} onchange="toggleProb('${id}')">
+        <div><label for="cb-${id}">${p}</label></div>
+      </div>`;
+    });
+    html += `</div></div>`;
+  });
   el.innerHTML = html;
+}
+function toggleProb(id){
+  if(state.tasks[id]){
+    const wk = weekKeyFor(state.tasks[id].at);
+    state.dsa[wk] = Math.max(0, (state.dsa[wk]||0) - 1);
+    delete state.tasks[id];
+  } else {
+    state.tasks[id] = {at: todayISO()};
+    const wk = weekKey();
+    state.dsa[wk] = (state.dsa[wk]||0) + 1;
+  }
+  persist(); renderPrep(); renderToday();
 }
 function togglePhase(id){ $("body-"+id).classList.toggle("hidden"); }
 function toggleTask(id){
@@ -594,10 +706,11 @@ function renderLog(){
 
 /* ================= WEEKLY REVIEW EXPORT ================= */
 
-function weekKey(){
-  const d = new Date(); d.setDate(d.getDate() - d.getDay());
-  return d.toISOString().slice(0,10); /* Sunday of current week */
+function weekKeyFor(iso){
+  const d = new Date(iso+"T12:00:00"); d.setDate(d.getDate() - d.getDay());
+  return d.toISOString().slice(0,10); /* Sunday of that week */
 }
+function weekKey(){ return weekKeyFor(todayISO()); }
 function saveReflection(){
   state.reviews[weekKey()] = $("reflection").value;
   persist();
@@ -626,6 +739,12 @@ function buildWeekPrompt(){
   const dsaHist = Object.keys(state.dsa).sort().slice(-8)
     .map(k => `- week of ${k}: ${state.dsa[k]}/5${state.dsa[k]<5?" ⚠":""}`);
 
+  const probIndex = {};
+  DSA.forEach((t,i)=>t[1].forEach((p,j)=>probIndex["d"+i+"-"+j]={topic:t[0], name:p}));
+  const solved = Object.entries(state.tasks)
+    .filter(([id,v]) => v && inWeek(v.at) && probIndex[id])
+    .map(([id]) => `- [${probIndex[id].topic}] ${probIndex[id].name}`);
+
   return `Weekly review — week of ${start} to ${end}.
 
 I'm preparing for senior backend interviews (Python/FastAPI/Kafka/PostgreSQL, targeting 30 LPA+) using a phased plan, alongside PPL training.
@@ -638,6 +757,9 @@ ${open.length? open.join("\n") : "- phase complete"}
 
 ## DSA (target: 5 LeetCode mediums/week)
 ${dsaHist.length? dsaHist.join("\n") : "- no problems logged yet"}
+
+### Problems solved this week (quiz me on approach + complexity)
+${solved.length? solved.join("\n") : "- (none from the bank; count may include problems solved outside it)"}
 
 ## Training sessions
 ${sessions.length? sessions.join("\n") : "- (none logged)"}
@@ -706,7 +828,7 @@ function renderAll(){ renderQuote(); renderToday(); renderPrep(); renderTrain();
 
 
 function showTab(name){
-  for(const t of ["today","prep","train","log","sync"]){
+  for(const t of ["today","prep","train","log"]){
     $("tab-"+t).classList.toggle("hidden", t!==name);
     $("nav-"+t).classList.toggle("active", t===name);
   }
